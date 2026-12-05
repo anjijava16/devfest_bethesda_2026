@@ -1,0 +1,144 @@
+# The diagram, running: Postgres (+pgvector) + Redis + Qdrant + 4 MCP servers + 4 A2A agents
+# + the ingestion service (uploads -> chunks -> vectors) + API.
+#   docker compose up --build        ->  http://localhost:8000
+x-app: &app
+  build: .
+  env_file: [.env]
+  environment: &env
+    DATABASE_URL: postgresql+asyncpg://shop:shop@postgres:5432/shop
+    REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
+    RAG_BACKEND: ${RAG_BACKEND:-qdrant}
+    BILLING_MCP_URL: http://billing-mcp:8101
+    ORDERS_MCP_URL: http://orders-mcp:8102
+    SERVICE_MCP_URL: http://service-mcp:8103
+    KNOWLEDGE_MCP_URL: http://knowledge-mcp:8104
+    BILLING_AGENT_URL: http://billing-agent:8201
+    ORDERS_AGENT_URL: http://orders-agent:8202
+    SERVICE_AGENT_URL: http://service-agent:8203
+    KNOWLEDGE_AGENT_URL: http://knowledge-agent:8204
+    INGEST_URL: http://ingest:8300
+    UPLOAD_DIR: /srv/data/uploads
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    qdrant: { condition: service_started }
+  restart: on-failure
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_USER: shop, POSTGRES_PASSWORD: shop, POSTGRES_DB: shop }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U shop"], interval: 3s, retries: 20 }
+    ports: ["5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+    ports: ["6379:6379"]
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    volumes: [qdrantdata:/qdrant/storage]
+    ports: ["6333:6333"]
+
+  billing-mcp:
+    <<: *app
+    command: ["python", "-m", "app.serve", "billing-mcp"]
+    ports: ["8101:8101"]
+
+  orders-mcp:
+    <<: *app
+    command: ["python", "-m", "app.serve", "orders-mcp"]
+    ports: ["8102:8102"]
+
+  service-mcp:
+    <<: *app
+    command: ["python", "-m", "app.serve", "service-mcp"]
+    ports: ["8103:8103"]
+
+  knowledge-mcp:
+    <<: *app
+    command: ["python", "-m", "app.serve", "knowledge-mcp"]
+    ports: ["8104:8104"]
+
+  billing-agent:
+    <<: *app
+    command: ["python", "-m", "app.serve", "billing-agent"]
+    ports: ["8201:8201"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8201/.well-known/agent-card.json', timeout=2)"]
+      interval: 3s
+      retries: 30
+
+  orders-agent:
+    <<: *app
+    command: ["python", "-m", "app.serve", "orders-agent"]
+    ports: ["8202:8202"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8202/.well-known/agent-card.json', timeout=2)"]
+      interval: 3s
+      retries: 30
+
+  service-agent:
+    <<: *app
+    command: ["python", "-m", "app.serve", "service-agent"]
+    ports: ["8203:8203"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8203/.well-known/agent-card.json', timeout=2)"]
+      interval: 3s
+      retries: 30
+
+  knowledge-agent:
+    <<: *app
+    command: ["python", "-m", "app.serve", "knowledge-agent"]
+    ports: ["8204:8204"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8204/.well-known/agent-card.json', timeout=2)"]
+      interval: 3s
+      retries: 30
+
+  ingest:
+    <<: *app
+    command: ["python", "-m", "app.serve", "ingest"]
+    ports: ["8300:8300"]
+    volumes: [uploads:/srv/data/uploads]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8300/health', timeout=2)"]
+      interval: 3s
+      retries: 30
+
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_started }
+      billing-mcp: { condition: service_started }
+      orders-mcp: { condition: service_started }
+      service-mcp: { condition: service_started }
+      knowledge-mcp: { condition: service_started }
+      billing-agent: { condition: service_healthy }
+      orders-agent: { condition: service_healthy }
+      service-agent: { condition: service_healthy }
+      knowledge-agent: { condition: service_healthy }
+      ingest: { condition: service_healthy }
+
+  pgadmin:
+    image: dpage/pgadmin4
+    profiles: [tools]
+    environment: { PGADMIN_DEFAULT_EMAIL: admin@example.com, PGADMIN_DEFAULT_PASSWORD: admin }
+    ports: ["5050:80"]
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    profiles: [tools]
+    ports: ["5540:5540"]
+
+volumes:
+  pgdata:
+  qdrantdata:
+  uploads:

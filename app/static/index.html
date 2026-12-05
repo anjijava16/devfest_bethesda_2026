@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DemoShop · multi-agent assistant</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="brace l">{</span>
+    <div>
+      <h1>DemoShop assistant</h1>
+      <div class="pill white">coordinator · 4 A2A agents · 4 MCP servers · RAG + ingestion</div>
+    </div>
+    <span class="brace r">}</span>
+  </div>
+  <div class="status">
+    <span class="pill cyan" id="mode">mode: …</span>
+    <span class="dot" id="dot-redis">Redis</span>
+    <span class="dot" id="dot-a2a">A2A cards</span>
+    <span class="dot" id="dot-rag">RAG</span>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="card chat">
+    <div class="card-head"><h2>Customer</h2><span class="hint">signs in through the demo identity provider</span></div>
+    <div id="customers" class="customers"></div>
+    <div id="thread" class="thread"></div>
+    <div class="chips" id="chips"></div>
+    <form id="composer" class="composer">
+      <input id="msg" autocomplete="off" placeholder="Ask about your orders, charges or account…" maxlength="2000">
+      <button type="submit">Send</button>
+    </form>
+  </section>
+
+  <section class="card trace">
+    <div class="card-head"><h2>Agent trace</h2><span class="hint">live from Redis Streams over SSE</span></div>
+    <div class="map" id="map">
+      <div class="node" data-agent="guards">edge + guards<small>auth · PII · authz</small></div>
+      <div class="node" data-agent="coordinator">coordinator<small>root agent</small></div>
+      <div class="node" data-agent="billing_agent">billing<small>A2A + MCP</small></div>
+      <div class="node" data-agent="orders_agent">orders<small>A2A + MCP</small></div>
+      <div class="node" data-agent="service_agent">service<small>A2A + MCP</small></div>
+      <div class="node" data-agent="knowledge_agent">knowledge<small>A2A + RAG</small></div>
+      <div class="node" data-agent="decision_engine">decision<small>code + human</small></div>
+    </div>
+    <ol id="events" class="events"></ol>
+  </section>
+
+  <section class="card side">
+    <div class="tabs" role="tablist">
+      <button class="tab active" role="tab" data-tab="review">Review &amp; metrics</button>
+      <button class="tab" role="tab" data-tab="docs">Documents · RAG</button>
+    </div>
+    <div class="pane" id="pane-review">
+    <div class="card-head"><h2>Human review</h2><span class="hint">signed in as ops.reviewer</span></div>
+    <div id="approvals" class="approvals"><p class="empty">Nothing waiting.</p></div>
+    <div class="card-head"><h2>Metrics</h2></div>
+    <div class="tiles three">
+      <div class="tile yellow"><b id="m-auto">0</b><span>done by agents</span></div>
+      <div class="tile pink"><b id="m-pending">0</b><span>waiting on a human</span></div>
+      <div class="tile cyan"><b id="m-denied">0</b><span>denied</span></div>
+    </div>
+    <div class="tiles" style="margin-top:8px">
+      <div class="tile white"><b class="sm" id="m-cost">$0.0000</b><span>model cost (cost tracker)</span></div>
+      <div class="tile white"><b class="sm" id="m-sys">–</b><span>CPU · memory (this process)</span></div>
+    </div>
+    <p class="lat" id="m-lat"></p>
+  </div>
+
+    <div class="pane hidden" id="pane-docs">
+      <div class="card-head"><h2>Upload to an index</h2><span class="hint">as ops.reviewer</span></div>
+      <form id="upload" class="upload">
+        <label class="field">Index name
+          <input id="ix-name" list="ix-list" required pattern="[a-z0-9][a-z0-9_\-]{1,39}"
+                 placeholder="e.g. warehouse-handbook" autocomplete="off">
+          <datalist id="ix-list"></datalist>
+        </label>
+        <label class="drop" id="drop">
+          <input id="ix-files" type="file" multiple accept=".md,.markdown,.txt,.csv,.json,.log,.html,.htm,.pdf,.docx">
+          <span id="drop-text">Drop files here or click to choose<br><small>pdf · docx · md · txt · html · csv · json</small></span>
+        </label>
+        <button class="btn up" type="submit">Upload &amp; index</button>
+      </form>
+      <ul id="up-status" class="up-status"></ul>
+
+      <div class="card-head"><h2>Indexes</h2><span class="hint">click one to see its files</span></div>
+      <div id="indexes" class="indexes"><p class="empty">No uploads yet.</p></div>
+      <ul id="ix-files-list" class="files"></ul>
+
+      <div class="card-head"><h2>Try a search</h2><span class="hint">or ask in the chat</span></div>
+      <form id="ix-search" class="ix-search">
+        <select id="ix-scope"><option value="all">all indexes</option></select>
+        <input id="ix-q" placeholder="What does the handbook say about…" autocomplete="off">
+        <button class="btn" type="submit">Search</button>
+      </form>
+      <ol id="ix-hits" class="hits"></ol>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
